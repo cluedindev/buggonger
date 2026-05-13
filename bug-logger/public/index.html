@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🐛 Bug Logger</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; max-width: 720px; margin: 0 auto; padding: 24px; color: #2c2c2a; background: #fafaf7; }
+    h1 { font-size: 24px; font-weight: 500; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+    .subtitle { color: #5f5e5a; font-size: 14px; margin: 0 0 24px; }
+    .card { background: #fff; border: 0.5px solid rgba(0,0,0,0.15); border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+    label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: #444; }
+    input, textarea, select { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 0.5px solid rgba(0,0,0,0.2); border-radius: 8px; font-size: 14px; font-family: inherit; background: #fff; color: #2c2c2a; }
+    textarea { resize: vertical; min-height: 70px; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .field { margin-bottom: 14px; }
+    button.primary { background: #d85a30; color: #fff; border: none; padding: 11px 22px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; }
+    button.primary:hover { background: #c04d28; }
+    button.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.secondary { background: #fff; color: #2c2c2a; border: 0.5px solid rgba(0,0,0,0.2); padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-block; }
+    button.secondary:hover { background: #f1efe8; }
+    button.danger { background: #fff; color: #791f1f; border: 0.5px solid rgba(121, 31, 31, 0.3); padding: 7px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; }
+    button.danger:hover { background: #fcebeb; }
+    .status-bar { display: flex; align-items: center; gap: 12px; font-size: 13px; color: #5f5e5a; margin-bottom: 14px; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #888; }
+    .status-dot.connected { background: #1d9e75; animation: pulse 1.6s infinite; }
+    .status-dot.disconnected { background: #e24b4a; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .feed-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; flex-wrap: wrap; gap: 8px; }
+    .feed-title { font-size: 16px; font-weight: 500; }
+    .feed-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .count { font-size: 13px; color: #5f5e5a; margin-right: 4px; }
+    .bug { padding: 12px 14px; border-left: 3px solid #d85a30; background: #faece7; border-radius: 0 8px 8px 0; margin-bottom: 8px; }
+    .bug.new { animation: slideIn 0.4s ease; }
+    @keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+    .bug-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+    .bug-title { font-weight: 500; font-size: 14px; color: #4a1b0c; }
+    .bug-meta { font-size: 12px; color: #993c1d; white-space: nowrap; }
+    .bug-desc { font-size: 13px; color: #712b13; line-height: 1.5; }
+    .bug-tags { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: #fff; color: #993c1d; border: 0.5px solid rgba(153, 60, 29, 0.3); }
+    .tag.sev-high { background: #f7c1c1; color: #791f1f; border-color: #e24b4a; }
+    .tag.sev-medium { background: #fac775; color: #633806; border-color: #ba7517; }
+    .tag.sev-low { background: #c0dd97; color: #27500a; border-color: #639922; }
+    .empty { text-align: center; padding: 30px; color: #888; font-size: 13px; }
+    .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: #2c2c2a; color: #fff; padding: 10px 18px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 100; max-width: 90%; text-align: center; }
+    .toast.show { opacity: 1; }
+    .you-badge { font-size: 10px; padding: 1px 6px; background: #185fa5; color: #fff; border-radius: 8px; margin-left: 6px; vertical-align: middle; }
+  </style>
+</head>
+<body>
+  <h1>🐛 Bug logger</h1>
+  <p class="subtitle">Log bugs, hit submit, hear the gong. Live across everyone connected.</p>
+
+  <div class="status-bar">
+    <span class="status-dot" id="status-dot"></span>
+    <span id="status-text">Connecting...</span>
+    <span style="margin-left: auto;" id="client-count"></span>
+  </div>
+
+  <div class="card">
+    <div class="field">
+      <label for="reporter">Your name</label>
+      <input id="reporter" type="text" placeholder="Who are you?" />
+    </div>
+    <div class="field">
+      <label for="title">Bug title</label>
+      <input id="title" type="text" placeholder="What's broken?" />
+    </div>
+    <div class="row">
+      <div>
+        <label for="severity">Severity</label>
+        <select id="severity">
+          <option value="low">Low</option>
+          <option value="medium" selected>Medium</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+      <div>
+        <label for="area">Area</label>
+        <input id="area" type="text" placeholder="e.g. checkout, login" />
+      </div>
+    </div>
+    <div class="field">
+      <label for="description">Description (optional)</label>
+      <textarea id="description" placeholder="Steps to reproduce, expected vs actual..."></textarea>
+    </div>
+    <button class="primary" id="submit" disabled>
+      <span>🥁 Log bug &amp; bang the gong</span>
+    </button>
+  </div>
+
+  <div class="card">
+    <div class="feed-header">
+      <div class="feed-title">Live bug feed</div>
+      <div class="feed-actions">
+        <span class="count" id="count">0 bugs logged</span>
+        <a class="secondary" href="/export.json" download>Export JSON</a>
+        <a class="secondary" href="/export.csv" download>Export CSV</a>
+        <button class="danger" id="clear">Clear all</button>
+      </div>
+    </div>
+    <div id="feed">
+      <div class="empty">No bugs yet. Be the first to find one.</div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const REPORTER_KEY = 'bugLogger.reporter';
+    let bugs = [];
+    let ws = null;
+    let reconnectTimer = null;
+    let pendingMyBug = null; // the most recent bug I tried to submit
+    const myBugIds = new Set();
+
+    // Restore reporter name from previous session
+    try {
+      const saved = localStorage.getItem(REPORTER_KEY);
+      if (saved) document.getElementById('reporter').value = saved;
+    } catch (e) {}
+
+    // ---------- WebSocket ----------
+    function connect() {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(proto + '//' + location.host);
+
+      ws.onopen = () => {
+        setStatus('connected', 'Connected — live sync active');
+        document.getElementById('submit').disabled = false;
+      };
+
+      ws.onclose = () => {
+        setStatus('disconnected', 'Disconnected — retrying...');
+        document.getElementById('submit').disabled = true;
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(connect, 2000);
+      };
+
+      ws.onerror = () => { /* onclose will handle reconnect */ };
+
+      ws.onmessage = (ev) => {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch (e) { return; }
+
+        if (msg.type === 'init') {
+          bugs = msg.bugs || [];
+          render();
+          updateClientCount(msg.clientCount);
+        } else if (msg.type === 'bug-added') {
+          bugs.push(msg.bug);
+          // Detect "this is the bug I just submitted" so we tag it 'you'
+          // and don't double-gong (we already gonged on click).
+          if (msg.mine || (pendingMyBug && msg.bug.title === pendingMyBug.title && msg.bug.reporter === pendingMyBug.reporter && Math.abs(msg.bug.ts - pendingMyBug.ts) < 5000)) {
+            myBugIds.add(msg.bug.id);
+            pendingMyBug = null;
+          } else {
+            // Someone else's bug — gong for them too
+            playGong();
+            showToast('🐛 ' + (msg.bug.reporter || 'someone') + ' logged: ' + msg.bug.title);
+          }
+          render(msg.bug.id);
+        } else if (msg.type === 'cleared') {
+          bugs = [];
+          myBugIds.clear();
+          render();
+          showToast('Bug list cleared');
+        } else if (msg.type === 'clients') {
+          updateClientCount(msg.count);
+        }
+      };
+    }
+
+    function setStatus(state, text) {
+      const dot = document.getElementById('status-dot');
+      dot.className = 'status-dot ' + state;
+      document.getElementById('status-text').textContent = text;
+    }
+
+    function updateClientCount(n) {
+      const el = document.getElementById('client-count');
+      if (typeof n === 'number') {
+        el.textContent = n + ' user' + (n === 1 ? '' : 's') + ' connected';
+      }
+    }
+
+    // ---------- Audio ----------
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playGong() {
+      try {
+        const ctx = ensureAudio();
+        const now = ctx.currentTime;
+        const partials = [
+          { freq: 110, gain: 0.5, decay: 3.5 },
+          { freq: 220, gain: 0.3, decay: 2.8 },
+          { freq: 277, gain: 0.25, decay: 2.5 },
+          { freq: 415, gain: 0.18, decay: 2.0 },
+          { freq: 622, gain: 0.12, decay: 1.5 },
+          { freq: 880, gain: 0.08, decay: 1.0 }
+        ];
+        const master = ctx.createGain();
+        master.gain.value = 0.7;
+        master.connect(ctx.destination);
+        partials.forEach(p => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.value = p.freq;
+          gain.gain.setValueAtTime(p.gain, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + p.decay);
+          osc.connect(gain).connect(master);
+          osc.start(now);
+          osc.stop(now + p.decay);
+        });
+        const bufferSize = ctx.sampleRate * 0.1;
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+        const noise = ctx.createBufferSource();
+        noise.buffer = noiseBuffer;
+        const noiseGain = ctx.createGain();
+        noiseGain.gain.value = 0.3;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1500;
+        noise.connect(filter).connect(noiseGain).connect(master);
+        noise.start(now);
+      } catch (e) {
+        console.warn('Gong failed:', e);
+      }
+    }
+
+    // ---------- UI ----------
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => t.classList.remove('show'), 2400);
+    }
+
+    function timeAgo(ts) {
+      const s = Math.floor((Date.now() - ts) / 1000);
+      if (s < 5) return 'just now';
+      if (s < 60) return s + 's ago';
+      if (s < 3600) return Math.floor(s / 60) + 'm ago';
+      if (s < 86400) return Math.floor(s / 3600) + 'h ago';
+      return Math.floor(s / 86400) + 'd ago';
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function render(newId) {
+      const feed = document.getElementById('feed');
+      const count = document.getElementById('count');
+      count.textContent = bugs.length + ' bug' + (bugs.length === 1 ? '' : 's') + ' logged';
+
+      if (bugs.length === 0) {
+        feed.innerHTML = '<div class="empty">No bugs yet. Be the first to find one.</div>';
+        return;
+      }
+
+      const sorted = [...bugs].sort((a, b) => b.ts - a.ts);
+      feed.innerHTML = sorted.map(b => {
+        const isNew = b.id === newId;
+        const isMine = myBugIds.has(b.id);
+        return '<div class="bug ' + (isNew ? 'new' : '') + '">' +
+          '<div class="bug-head">' +
+            '<div class="bug-title">' + escapeHtml(b.title) + (isMine ? '<span class="you-badge">you</span>' : '') + '</div>' +
+            '<div class="bug-meta">' + escapeHtml(b.reporter || 'anon') + ' · ' + timeAgo(b.ts) + '</div>' +
+          '</div>' +
+          (b.description ? '<div class="bug-desc">' + escapeHtml(b.description) + '</div>' : '') +
+          '<div class="bug-tags">' +
+            '<span class="tag sev-' + b.severity + '">' + b.severity + '</span>' +
+            (b.area ? '<span class="tag">' + escapeHtml(b.area) + '</span>' : '') +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+
+    // ---------- Submit ----------
+    document.getElementById('submit').addEventListener('click', () => {
+      const title = document.getElementById('title').value.trim();
+      if (!title) { showToast('Bug title is required'); return; }
+      if (!ws || ws.readyState !== 1) { showToast('Not connected — try again in a moment'); return; }
+
+      const reporter = document.getElementById('reporter').value.trim() || 'anonymous';
+      try { localStorage.setItem(REPORTER_KEY, reporter); } catch (e) {}
+
+      const bug = {
+        title,
+        reporter,
+        severity: document.getElementById('severity').value,
+        area: document.getElementById('area').value.trim(),
+        description: document.getElementById('description').value.trim(),
+        ts: Date.now()
+      };
+
+      pendingMyBug = bug;
+      playGong();
+      ws.send(JSON.stringify({ type: 'add-bug', bug }));
+      showToast('🥁 GONG! Bug logged.');
+
+      document.getElementById('title').value = '';
+      document.getElementById('area').value = '';
+      document.getElementById('description').value = '';
+      document.getElementById('title').focus();
+    });
+
+    document.getElementById('title').addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); document.getElementById('submit').click(); }
+    });
+
+    document.getElementById('clear').addEventListener('click', () => {
+      if (bugs.length === 0) { showToast('Already empty'); return; }
+      if (!confirm('Delete all ' + bugs.length + ' bugs for everyone? This cannot be undone.')) return;
+      ws.send(JSON.stringify({ type: 'clear-all' }));
+    });
+
+    // Refresh timestamps every 30s
+    setInterval(() => render(), 30000);
+
+    connect();
+  </script>
+</body>
+</html>
